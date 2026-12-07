@@ -15,6 +15,7 @@
 	  <PackageTags>websocket;net;unity</PackageTags>
 	  <PackageReleaseNotes>## v2.0.5
 - Fixed: connecting again to a different address used the first one.
+- Fixed: closing a connection threw if the other side cut it instead of answering, and it could not be opened again.
 
 ## v2.0.4
 

@@ -68,7 +68,7 @@ namespace NextGenSoftware.WebSocket
                 //    return WebSocketState.Closed;
 
                 if (UnityWebSocket != null)
-                    return UnityWebSocket.ClientWebSocket.State;
+                    return UnityWebSocket.ClientWebSocket.State == WebSocketState.Aborted ? WebSocketState.Closed : UnityWebSocket.ClientWebSocket.State; // a connection that was cut is closed, and can be opened again
                 else
                     return WebSocketState.Closed;
             }
