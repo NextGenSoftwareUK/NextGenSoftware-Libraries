@@ -170,10 +170,24 @@ namespace NextGenSoftware.WebSocket
         }
 
 
+        private Uri _connectedTo;
+
         public async Task ConnectAsync(Uri endpoint, Dictionary<string, string> headers = null)
         {
+            // A UnityWebSocket keeps the address it was made with, so a different address needs a new one: connecting again used to go to the first address.
+            if (UnityWebSocket != null && _connectedTo != endpoint)
+            {
+                UnityWebSocket.OnOpen -= UnityWebSocket_OnOpen;
+                UnityWebSocket.OnClose -= UnityWebSocket_OnClose;
+                UnityWebSocket.OnError -= UnityWebSocket_OnError;
+                UnityWebSocket.OnMessage -= UnityWebSocket_OnMessage;
+                UnityWebSocket = null;
+            }
+
             if (UnityWebSocket == null)
             {
+                _connectedTo = endpoint;
+
                 //Some WebSocket servers (e.g. Holochain's admin/app conductor interfaces as of Holochain 0.6.x) reject the
                 //handshake with HTTP 400 if no Origin header is present at all, even when their own origin allow-list is
                 //configured to allow any origin - .NET's ClientWebSocket does not send an Origin header by default since
