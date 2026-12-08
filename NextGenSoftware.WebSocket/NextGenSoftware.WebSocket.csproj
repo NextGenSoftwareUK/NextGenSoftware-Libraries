@@ -13,9 +13,13 @@
 	  <PackageIcon>OASIS.jpg</PackageIcon>
 	  <Authors>David Ellams (NextGen Software Ltd)</Authors>
 	  <PackageTags>websocket;net;unity</PackageTags>
-	  <PackageReleaseNotes>## v2.0.5
-- Fixed: connecting again to a different address used the first one.
-- Fixed: closing a connection threw if the other side cut it instead of answering, and it could not be opened again.
+	  <PackageReleaseNotes>## v2.0.5 - 2026-12-08
+
+All NextGenSoftware libraries are released together at 2.0.5. HoloNET 4.6.3 needs this version: two of its fixes are here.
+
+- Fixed: after a disconnect, connecting to a different address went to the first address again. Connect now uses the address you give it.
+- Fixed: closing a connection threw if the other side cut it instead of answering the close, for example because the server was stopping. The connection now counts as closed and can be opened again.
+- Behaviour change: a connection the other side cut now ends up closed, so Connect can open it again. Before, it stayed half-open and could not be used or reopened. Nothing public was removed or changed (checked with Microsoft's ApiCompat tool against 2.0.4).
 
 ## v2.0.4
 
