@@ -3,16 +3,21 @@ name: Publish NuGet Packages
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     runs-on: windows-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.x'
 
@@ -40,13 +45,15 @@ jobs:
 
       - name: Push all packages to NuGet.org
         shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
           $pushFailed = 0
           Get-ChildItem -Path .\nupkgs\*.nupkg | ForEach-Object {
             Write-Host "Pushing $($_.Name)..."
             dotnet nuget push $_.FullName `
               --source https://api.nuget.org/v3/index.json `
-              --api-key ${{ secrets.NUGET_API_KEY }} `
+              --api-key $env:NUGET_API_KEY `
               --skip-duplicate
             if ($LASTEXITCODE -ne 0) { $pushFailed++ }
           }
