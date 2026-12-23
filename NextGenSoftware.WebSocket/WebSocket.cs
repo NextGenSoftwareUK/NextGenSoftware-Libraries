@@ -364,7 +364,7 @@ namespace NextGenSoftware.WebSocket
 
                 //Logger.Log($"Sending Raw Data...", LogType.Info);
                 //Logger.Log($"Bytes: {bytesDecoded} ({bytesAsString})", LogType.Debug);
-                try { Logger.Log($"Sending Raw Data...", LogType.Info); Logger.Log($"Bytes: {bytesDecoded} ({bytesAsString})", LogType.Debug); } catch { } // logging must not stop the send
+                try { Logger.Log($"Sending Raw Data...", LogType.Info); Logger.Log($"{data.Length} bytes", LogType.Debug); } catch { } // logging must not stop the send
 
                 await UnityWebSocket.Send(data);
 
@@ -451,7 +451,7 @@ namespace NextGenSoftware.WebSocket
                             else
                             {
                                 stringResult.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
-                                Logger.Log(string.Concat("Received Data: ", stringResult), LogType.Debug);
+                                Logger.Log($"Received {result.Count} bytes", LogType.Debug);
                                 OnDataReceived?.Invoke(this, new DataReceivedEventArgs()
                                 {
                                     EndPoint = EndPoint,
