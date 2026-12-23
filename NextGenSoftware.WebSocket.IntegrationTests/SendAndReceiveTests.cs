@@ -60,6 +60,20 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
         }
 
         [Fact]
+        public async Task Disposing_closes_the_connection()
+        {
+            using var server = new LocalWebSocketServer();
+            var socket = new UnityWebSocket(server.Url);
+            bool closed = false;
+            socket.OnClose += _ => closed = true;
+            await socket.Connect();
+
+            socket.Dispose();
+
+            await WaitFor(() => closed);
+        }
+
+        [Fact]
         public async Task Received_messages_are_not_kept()
         {
             using var server = new LocalWebSocketServer();

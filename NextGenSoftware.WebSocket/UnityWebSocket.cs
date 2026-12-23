@@ -364,7 +364,7 @@ namespace NextGenSoftware.WebSocket
 
 #else
 
-    public class UnityWebSocket : IWebSocket
+    public class UnityWebSocket : IWebSocket, IDisposable
     {
         public event WebSocketOpenEventHandler OnOpen;
         public event WebSocketMessageEventHandler OnMessage;
@@ -462,6 +462,7 @@ namespace NextGenSoftware.WebSocket
                 m_TokenSource = new CancellationTokenSource();
                 m_CancellationToken = m_TokenSource.Token;
 
+                m_Socket.Dispose();
                 m_Socket = new ClientWebSocket();
 
                 foreach (var header in headers)
@@ -553,6 +554,13 @@ namespace NextGenSoftware.WebSocket
             {
                 _sendLock.Release();
             }
+        }
+
+        /// <summary>Ends the receive loop and drops the connection.</summary>
+        public void Dispose()
+        {
+            m_TokenSource?.Cancel();
+            m_Socket.Dispose();
         }
 
         public async Task Receive()

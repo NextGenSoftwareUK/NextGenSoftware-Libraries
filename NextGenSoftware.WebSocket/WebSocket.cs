@@ -12,7 +12,7 @@ using NextGenSoftware.WebSocket.Interfaces;
 
 namespace NextGenSoftware.WebSocket
 {
-    public class WebSocket// : IWebSocket
+    public class WebSocket : IDisposable// : IWebSocket
     {
         private Thread _backgroundThread;
         private bool _connecting = false;
@@ -181,6 +181,7 @@ namespace NextGenSoftware.WebSocket
                 UnityWebSocket.OnClose -= UnityWebSocket_OnClose;
                 UnityWebSocket.OnError -= UnityWebSocket_OnError;
                 UnityWebSocket.OnMessage -= UnityWebSocket_OnMessage;
+                UnityWebSocket.Dispose();
                 UnityWebSocket = null;
             }
 
@@ -203,6 +204,11 @@ namespace NextGenSoftware.WebSocket
 
             await UnityWebSocket.Connect();
             // await UnityWebSocket.Receive();
+        }
+
+        public void Dispose()
+        {
+            UnityWebSocket?.Dispose();
         }
 
         public async Task DisconnectAsync()
