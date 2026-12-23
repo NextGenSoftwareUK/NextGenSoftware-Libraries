@@ -56,7 +56,12 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
                 while (socket.State == System.Net.WebSockets.WebSocketState.Open)
                 {
                     var result = await socket.ReceiveAsync(buffer, CancellationToken.None);
-                    if (result.MessageType == WebSocketMessageType.Close) return;
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        // Answer the close handshake: the client's Close() waits for it.
+                        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+                        return;
+                    }
                     await socket.SendAsync(new ArraySegment<byte>(buffer, 0, result.Count), result.MessageType, result.EndOfMessage, CancellationToken.None);
                 }
             }
