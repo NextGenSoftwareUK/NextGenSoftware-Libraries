@@ -616,7 +616,10 @@ namespace NextGenSoftware.WebSocket
             {
                 try
                 {
-                    await m_Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, m_CancellationToken);
+                    // The other side may never answer the close, so the wait for it ends. Cancelling also drops the connection.
+                    using var answer = CancellationTokenSource.CreateLinkedTokenSource(m_CancellationToken);
+                    answer.CancelAfter(TimeSpan.FromSeconds(10));
+                    await m_Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, answer.Token);
                 }
                 catch (Exception e) when (e is System.Net.WebSockets.WebSocketException || e is OperationCanceledException)
                 {

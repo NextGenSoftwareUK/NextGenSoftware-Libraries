@@ -33,9 +33,9 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
         }
 
         [Fact]
-        public async Task Close_does_not_throw_when_the_other_side_cuts_instead_of_answering()
+        public async Task Close_ends_without_an_error_when_the_other_side_never_answers()
         {
-            using var server = new LocalWebSocketServer { CutOnClose = true };
+            using var server = new LocalWebSocketServer { IgnoreClose = true };
             var socket = new UnityWebSocket(server.Url);
             bool closed = false;
             socket.OnClose += _ => closed = true;
