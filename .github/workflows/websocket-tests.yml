@@ -1,0 +1,25 @@
+name: WebSocket tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'fix/**']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.x'
+      - name: Unit tests
+        run: dotnet test NextGenSoftware.WebSocket.UnitTests -c Release --collect:"XPlat Code Coverage"
+      - name: Integration tests
+        run: dotnet test NextGenSoftware.WebSocket.IntegrationTests -c Release --collect:"XPlat Code Coverage"
+      - name: Test harness
+        run: dotnet run --project NextGenSoftware.WebSocket.TestHarness -c Release
