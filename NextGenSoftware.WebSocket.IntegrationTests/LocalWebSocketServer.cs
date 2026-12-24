@@ -35,8 +35,12 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
             {
                 foreach (var (client, _) in _connections)
                 {
-                    client.LingerState = new LingerOption(true, 0);
-                    client.Close();
+                    try
+                    {
+                        client.LingerState = new LingerOption(true, 0);
+                        client.Close();
+                    }
+                    catch (ObjectDisposedException) { } // that connection had already ended: closing its WebSocket closes the TCP socket
                 }
                 _connections.Clear();
             }
