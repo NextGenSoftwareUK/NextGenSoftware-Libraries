@@ -33,6 +33,20 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
         }
 
         [Fact]
+        public async Task Close_does_not_throw_when_the_other_side_cuts_instead_of_answering()
+        {
+            using var server = new LocalWebSocketServer { CutOnClose = true };
+            var socket = new UnityWebSocket(server.Url);
+            bool closed = false;
+            socket.OnClose += _ => closed = true;
+            await socket.Connect();
+
+            await socket.Close().WaitAsync(TimeSpan.FromSeconds(30));
+
+            await WaitFor(() => closed);
+        }
+
+        [Fact]
         public async Task A_cut_connection_does_not_block_later_sends()
         {
             using var server = new LocalWebSocketServer();

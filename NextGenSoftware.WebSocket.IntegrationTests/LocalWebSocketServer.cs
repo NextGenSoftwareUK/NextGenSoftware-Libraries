@@ -12,6 +12,9 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
 
         public string Url { get; }
 
+        /// <summary>Drop the connection when the client asks to close, instead of answering.</summary>
+        public bool CutOnClose { get; set; }
+
         public LocalWebSocketServer()
         {
             var probe = new TcpListener(IPAddress.Loopback, 0);
@@ -48,7 +51,7 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
             }
         }
 
-        private static async Task EchoAsync(System.Net.WebSockets.WebSocket socket)
+        private async Task EchoAsync(System.Net.WebSockets.WebSocket socket)
         {
             var buffer = new byte[8192];
             try
@@ -58,6 +61,7 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
                     var result = await socket.ReceiveAsync(buffer, CancellationToken.None);
                     if (result.MessageType == WebSocketMessageType.Close)
                     {
+                        if (CutOnClose) { socket.Abort(); return; }
                         // Answer the close handshake: the client's Close() waits for it.
                         await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
                         return;

@@ -618,7 +618,7 @@ namespace NextGenSoftware.WebSocket
                 {
                     await m_Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, m_CancellationToken);
                 }
-                catch (Exception e) when (e is WebSocketException || e is OperationCanceledException)
+                catch (Exception e) when (e is System.Net.WebSockets.WebSocketException || e is OperationCanceledException)
                 {
                     // The other side cut the connection instead of answering the close, so it is closed. Receive raises OnClose.
                 }
