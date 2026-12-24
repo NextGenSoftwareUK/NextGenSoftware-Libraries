@@ -1,14 +1,17 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace NextGenSoftware.WebSocket.IntegrationTests
 {
     /// <summary>A real WebSocket server on localhost that echoes every message and can cut its connections.</summary>
     public sealed class LocalWebSocketServer : IDisposable
     {
-        private readonly HttpListener _listener = new HttpListener();
-        private readonly List<System.Net.WebSockets.WebSocket> _sockets = new();
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly List<(TcpClient Client, System.Net.WebSockets.WebSocket Socket)> _connections = new();
+        private volatile bool _disposed;
 
         public string Url { get; }
 
@@ -17,38 +20,58 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
 
         public LocalWebSocketServer()
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-
-            _listener.Prefixes.Add($"http://localhost:{port}/");
             _listener.Start();
-            Url = $"ws://localhost:{port}/";
+            Url = $"ws://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/";
             _ = AcceptAsync();
         }
 
+        /// <summary>
+        /// Resets the TCP connections, as a crashed server or a dropped network does. This owns the sockets for that reason:
+        /// aborting an HttpListener WebSocket does not always close the connection under it, so the client never heard of it.
+        /// </summary>
         public void CutConnections()
         {
-            lock (_sockets)
+            lock (_connections)
             {
-                foreach (var socket in _sockets) socket.Abort();
-                _sockets.Clear();
+                foreach (var (client, _) in _connections)
+                {
+                    client.LingerState = new LingerOption(true, 0);
+                    client.Close();
+                }
+                _connections.Clear();
             }
         }
 
         private async Task AcceptAsync()
         {
-            while (_listener.IsListening)
+            while (!_disposed)
             {
-                HttpListenerContext context;
-                try { context = await _listener.GetContextAsync(); }
-                catch (Exception) when (!_listener.IsListening) { return; }
+                TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(); }
+                catch (Exception) when (_disposed) { return; }
 
-                var socket = (await context.AcceptWebSocketAsync(null)).WebSocket;
-                lock (_sockets) _sockets.Add(socket);
+                var stream = client.GetStream();
+                string key = await ReadHandshakeKeyAsync(stream);
+                string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                    $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"));
+
+                var socket = System.Net.WebSockets.WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
+                lock (_connections) _connections.Add((client, socket));
                 _ = EchoAsync(socket);
             }
+        }
+
+        private static async Task<string> ReadHandshakeKeyAsync(NetworkStream stream)
+        {
+            var request = new StringBuilder();
+            var one = new byte[1];
+            while (!request.ToString().EndsWith("\r\n\r\n"))
+            {
+                await stream.ReadExactlyAsync(one);
+                request.Append((char)one[0]);
+            }
+            return request.ToString().Split("\r\n").Single(line => line.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase)).Split(':', 2)[1].Trim();
         }
 
         private async Task EchoAsync(System.Net.WebSockets.WebSocket socket)
@@ -69,13 +92,14 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
                     await socket.SendAsync(new ArraySegment<byte>(buffer, 0, result.Count), result.MessageType, result.EndOfMessage, CancellationToken.None);
                 }
             }
-            catch (System.Net.WebSockets.WebSocketException) { } // the connection was cut
+            catch (Exception e) when (e is System.Net.WebSockets.WebSocketException || e is IOException || e is ObjectDisposedException) { } // the connection was cut
         }
 
         public void Dispose()
         {
+            _disposed = true;
             CutConnections();
-            _listener.Close();
+            _listener.Stop();
         }
     }
 }
