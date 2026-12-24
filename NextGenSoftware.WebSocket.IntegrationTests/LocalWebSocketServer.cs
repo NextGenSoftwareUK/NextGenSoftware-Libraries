@@ -69,7 +69,7 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
                     await socket.SendAsync(new ArraySegment<byte>(buffer, 0, result.Count), result.MessageType, result.EndOfMessage, CancellationToken.None);
                 }
             }
-            catch (WebSocketException) { } // the connection was cut
+            catch (System.Net.WebSockets.WebSocketException) { } // the connection was cut
         }
 
         public void Dispose()
