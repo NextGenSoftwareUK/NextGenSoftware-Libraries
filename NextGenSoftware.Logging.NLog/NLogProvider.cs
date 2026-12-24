@@ -30,7 +30,8 @@
         public void Log(string message, LogType type, bool logToFile = true, bool logToConsole = true, ConsoleColor consoleColour = ConsoleColor.White, bool showWorkingAnimation = false, bool logOnNewLine = true, bool insertExtraNewLineAfterLogMessage = false, int? indentLogMessagesBy = 1, bool nextMessageOnSameLine = false)
         {
             //TODO: Need to add colour support to NLog later... for now if you want animated coloured console output then use the DefaultLogger (much simpler to use and config than NLog! ;-) Why I created Logging project in the 1st place! )... ;-)
-            Log(message, type, true, true, consoleColour, showWorkingAnimation, logOnNewLine);
+            // The overload without a colour: passing the colour on would call this method again.
+            Log(message, type, logToFile, logToConsole, showWorkingAnimation, logOnNewLine, insertExtraNewLineAfterLogMessage, indentLogMessagesBy, nextMessageOnSameLine);
         }
 
         public void Shutdown()
