@@ -382,6 +382,15 @@ namespace NextGenSoftware.WebSocket
         // ClientWebSocket allows one send at a time.
         private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
 
+        /// <summary>How long Connect waits for the other side before it gives up. Zero waits for as long as the system does.</summary>
+        public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+        /// <summary>How often an idle connection is kept alive. Zero turns this off.</summary>
+        public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+        /// <summary>The number of bytes read from the connection at a time. Messages can be any size.</summary>
+        public int ReceiveBufferSize { get; set; } = 8192;
+
         public ClientWebSocket ClientWebSocket
         {
             get
@@ -464,6 +473,7 @@ namespace NextGenSoftware.WebSocket
 
                 m_Socket.Dispose();
                 m_Socket = new ClientWebSocket();
+                m_Socket.Options.KeepAliveInterval = KeepAliveInterval;
 
                 foreach (var header in headers)
                 {
@@ -475,7 +485,22 @@ namespace NextGenSoftware.WebSocket
                     m_Socket.Options.AddSubProtocol(subprotocol);
                 }
 
-                await m_Socket.ConnectAsync(uri, m_CancellationToken);
+                // Only the connect is timed: m_CancellationToken lives as long as the connection.
+                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(m_CancellationToken))
+                {
+                    if (ConnectTimeout > TimeSpan.Zero)
+                        timeout.CancelAfter(ConnectTimeout);
+
+                    try
+                    {
+                        await m_Socket.ConnectAsync(uri, timeout.Token);
+                    }
+                    catch (Exception ex) when (timeout.IsCancellationRequested && !m_CancellationToken.IsCancellationRequested)
+                    {
+                        throw new TimeoutException($"No connection to {uri.GetLeftPart(UriPartial.Authority)} after {ConnectTimeout.TotalSeconds:0.#} seconds.", ex);
+                    }
+                }
+
                 OnOpen?.Invoke();
 
                 //await Receive();
@@ -568,7 +593,7 @@ namespace NextGenSoftware.WebSocket
             WebSocketCloseCode closeCode = WebSocketCloseCode.Abnormal;
             // await new WaitForBackgroundThread();
 
-            ArraySegment<byte> buffer = new ArraySegment<byte>(new byte[8192]);
+            ArraySegment<byte> buffer = new ArraySegment<byte>(new byte[Math.Max(1, ReceiveBufferSize)]);
             try
             {
                 while (m_Socket.State == System.Net.WebSockets.WebSocketState.Open)

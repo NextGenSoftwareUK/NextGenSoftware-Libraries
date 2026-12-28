@@ -55,15 +55,20 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
                 catch (Exception) when (_disposed) { return; }
 
                 var stream = client.GetStream();
-                string key = await ReadHandshakeKeyAsync(stream);
-                string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
-                await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                    $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"));
+                await AnswerHandshakeAsync(stream);
 
                 var socket = System.Net.WebSockets.WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
                 lock (_connections) _connections.Add((client, socket));
                 _ = EchoAsync(socket);
             }
+        }
+
+        internal static async Task AnswerHandshakeAsync(NetworkStream stream)
+        {
+            string key = await ReadHandshakeKeyAsync(stream);
+            string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"));
         }
 
         private static async Task<string> ReadHandshakeKeyAsync(NetworkStream stream)

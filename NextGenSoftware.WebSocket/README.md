@@ -13,9 +13,9 @@ Part of the **OASIS Omniverse v2.0 Reboot** — the biggest NextGen Software rel
 ## Features
 
 - Clean **event-driven API** — `OnConnected`, `OnDisconnected`, `OnDataReceived`, `OnError`, `OnDataSent`
-- **Async/await first** with proper cancellation support
-- **Automatic reconnection** with configurable retry logic
-- Binary and text message support
+- **Async/await first**
+- **Connect timeout**, **keep-alive** and **receive buffer size** settings
+- Messages of any size, sent and received whole
 - Production-hardened — used in HoloNET for all Holochain conductor WebSocket communication
 - Multi-target: **.NET 8, .NET 9, .NET 10**
 
@@ -34,15 +34,28 @@ dotnet add package NextGenSoftware.WebSocket
 ```csharp
 using NextGenSoftware.WebSocket;
 
-var client = new WebSocketClient("wss://localhost:8888");
+using var client = new WebSocket();
 client.OnConnected    += (s, e) => Console.WriteLine("Connected!");
-client.OnDataReceived += (s, e) => Console.WriteLine($"Received {e.RawData.Length} bytes");
+client.OnDataReceived += (s, e) => Console.WriteLine($"Received {e.RawBinaryData.Length} bytes");
 client.OnError        += (s, e) => Console.WriteLine($"Error: {e.Reason}");
 
-await client.Connect();
+await client.ConnectAsync(new Uri("wss://localhost:8888"));
 await client.SendRawDataAsync(myBytes);
-await client.Disconnect();
+await client.DisconnectAsync();
 ```
+
+---
+
+## Settings
+
+Set these on `client.Config` before connecting.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ConnectTimeoutSeconds` | 30 | How long to wait for a connection. 0 waits for as long as the system does |
+| `KeepAliveSeconds` | 30 | How often an idle connection is kept alive. 0 turns it off |
+| `ReceiveChunkSize` | 8192 | Bytes read at a time. Messages can be any size |
+| `ReconnectionAttempts`, `ReconnectionIntervalSeconds` | 5, 5 | For the client on top of this class. This class doesn't reconnect by itself, because most servers need the client to sign in again first |
 
 ---
 

@@ -3,6 +3,14 @@ namespace NextGenSoftware.Logging
 {
     public abstract class LogProviderBase
     {
+        /// <summary>
+        /// Whether a message of this type would be written anywhere. Check it before building an expensive message.
+        /// </summary>
+        public virtual bool IsEnabled(LogType type)
+        {
+            return ContinueFileLogging(type) || ContinueConsoleLogging(type);
+        }
+
         protected bool ContinueFileLogging(LogType type)
         {
             if (type == LogType.Info && !(LogConfig.FileLoggingMode == LoggingMode.WarningsErrorsInfoAndDebug || LogConfig.FileLoggingMode == LoggingMode.WarningsErrorsAndInfo))

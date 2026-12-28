@@ -23,3 +23,9 @@ jobs:
         run: dotnet test NextGenSoftware.WebSocket.IntegrationTests -c Release --collect:"XPlat Code Coverage"
       - name: Test harness
         run: dotnet run --project NextGenSoftware.WebSocket.TestHarness -c Release
+      - name: Logging unit tests
+        run: dotnet test NextGenSoftware.Logging.UnitTests -c Release --collect:"XPlat Code Coverage"
+      - name: Logging integration tests
+        run: dotnet test NextGenSoftware.Logging.IntegrationTests -c Release --collect:"XPlat Code Coverage"
+      - name: Logging test harness
+        run: dotnet run --project NextGenSoftware.Logging.TestHarness -c Release
