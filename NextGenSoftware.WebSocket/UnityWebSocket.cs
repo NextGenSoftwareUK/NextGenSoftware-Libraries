@@ -581,6 +581,12 @@ namespace NextGenSoftware.WebSocket
             }
         }
 
+        /// <summary>Has no effect: each message is handed to OnMessage as it arrives, so none are waiting.</summary>
+        [Obsolete("Has no effect. Each message is handed to OnMessage as it arrives.")]
+        public void DispatchMessageQueue()
+        {
+        }
+
         /// <summary>Ends the receive loop and drops the connection.</summary>
         public void Dispose()
         {

@@ -26,5 +26,19 @@ namespace NextGenSoftware.WebSocket.UnitTests
         {
             await new UnityWebSocket("ws://localhost:1/").Send(Array.Empty<byte>());
         }
+
+        [Fact]
+        public void Dispatching_the_old_message_queue_still_compiles_and_does_nothing()
+        {
+            var socket = new UnityWebSocket("ws://localhost:1/");
+            bool received = false;
+            socket.OnMessage += _ => received = true;
+
+#pragma warning disable CS0618 // Kept so code written for 2.0.5 still runs.
+            socket.DispatchMessageQueue();
+#pragma warning restore CS0618
+
+            Assert.False(received);
+        }
     }
 }

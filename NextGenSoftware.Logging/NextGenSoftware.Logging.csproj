@@ -13,7 +13,12 @@
 		<PackageIcon>OASIS.jpg</PackageIcon>
 		<Authors>David Ellams (NextGen Software Ltd)</Authors>
 		<PackageTags>logging;net;unity</PackageTags>
-		<PackageReleaseNotes>## v2.0.5
+		<PackageReleaseNotes>## v2.0.6 - 2026-12-29
+- Log files are written in the background, so logging does not hold up the caller.
+- Warnings and errors are logged by default.
+- New ILogger.IsEnabled(LogType) extension, to skip building a message nothing will log.
+
+## v2.0.5
 - No changes: the NextGenSoftware libraries are released together.
 
 ## v2.0.4
@@ -48,7 +53,7 @@ After years of continuous development this is the first major v2 release, repres
 		<!--<PackageLicenseExpression>GNU GPLv3</PackageLicenseExpression>-->
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
-		<Version>2.0.5</Version>
+		<Version>2.0.6</Version>
 		<!--<PackageLicenseFile>..\LICENSE</PackageLicenseFile>-->
 	</PropertyGroup>
 

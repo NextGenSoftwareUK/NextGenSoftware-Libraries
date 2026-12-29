@@ -13,7 +13,15 @@
 	  <PackageIcon>OASIS.jpg</PackageIcon>
 	  <Authors>David Ellams (NextGen Software Ltd)</Authors>
 	  <PackageTags>websocket;net;unity</PackageTags>
-	  <PackageReleaseNotes>## v2.0.5 - 2026-12-08
+	  <PackageReleaseNotes>## v2.0.6 - 2026-12-29
+- Sends on one connection are made one after another, and a send completes only once its bytes have been sent. A send that cannot be made throws.
+- Received text and binary messages are handed to OnMessage and are not kept in memory.
+- UnityWebSocket.DispatchMessageQueue is obsolete and does nothing: messages arrive through OnMessage without it.
+- WebSocket and UnityWebSocket can be disposed. A socket replaced by a reconnect is disposed.
+- Closing no longer waits for ever for the other side, and the connection settings in WebSocketConfig take effect.
+- The size of a message is logged, not its contents.
+
+## v2.0.5 - 2026-12-08
 
 All NextGenSoftware libraries are released together at 2.0.5. HoloNET 4.6.3 needs this version: two of its fixes are here.
 
@@ -51,7 +59,7 @@ After years of continuous development this is the first major v2 release, repres
 	  <!--<PackageLicenseExpression>GNU GPLv3</PackageLicenseExpression>-->
 	  <PackageLicenseExpression>MIT</PackageLicenseExpression>
 	  <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
-	  <Version>2.0.5</Version>
+	  <Version>2.0.6</Version>
 	  <!--<PackageLicenseFile>..\LICENSE</PackageLicenseFile>-->
   </PropertyGroup>
 
