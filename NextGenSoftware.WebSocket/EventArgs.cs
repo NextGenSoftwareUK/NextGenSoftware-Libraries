@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Net.WebSockets;
+using NextGenSoftware.Utilities;
 
 namespace NextGenSoftware.WebSocket
 {
@@ -69,8 +70,23 @@ namespace NextGenSoftware.WebSocket
         public Uri EndPoint { get; set; }
         public string RawJSONData { get; set; }
         public byte[] RawBinaryData { get; set; }
-        public string RawBinaryDataAsString { get; set; }
-        public string RawBinaryDataDecoded { get; set; }
+
+        /// <summary>The bytes as a comma separated list. Made the first time it is read, as it is several times bigger than the message.</summary>
+        public string RawBinaryDataAsString
+        {
+            get => _rawBinaryDataAsString ??= RawBinaryData == null ? null : DataHelper.ConvertBinaryDataToString(RawBinaryData);
+            set => _rawBinaryDataAsString = value;
+        }
+
+        /// <summary>The bytes read as UTF-8 text. Made the first time it is read.</summary>
+        public string RawBinaryDataDecoded
+        {
+            get => _rawBinaryDataDecoded ??= RawBinaryData == null ? null : DataHelper.DecodeBinaryDataAsUTF8(RawBinaryData);
+            set => _rawBinaryDataDecoded = value;
+        }
+
+        private string _rawBinaryDataAsString;
+        private string _rawBinaryDataDecoded;
     }
 
     public abstract class CallBackBaseEventArgsWithId : CallBackWithDataBaseEventArgs

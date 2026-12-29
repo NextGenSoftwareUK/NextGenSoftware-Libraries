@@ -228,8 +228,8 @@ namespace NextGenSoftware.WebSocket
 
                 await UnityWebSocket.Send(data);
 
-                // The text forms are only made when somebody listens: each is a full copy of the message.
-                try { OnDataSent?.Invoke(this, new DataSentEventArgs { EndPoint = EndPoint, RawBinaryData = data, RawBinaryDataAsString = DataHelper.ConvertBinaryDataToString(data), RawBinaryDataDecoded = DataHelper.DecodeBinaryDataAsUTF8(data) }); } catch { }
+                // The event makes its text forms only when they are read: each is a full copy of the message.
+                try { OnDataSent?.Invoke(this, new DataSentEventArgs { EndPoint = EndPoint, RawBinaryData = data }); } catch { }
                 try { Logger.Log("Sending Raw Data... Done!", LogType.Info); } catch { }
                 return true;
             }

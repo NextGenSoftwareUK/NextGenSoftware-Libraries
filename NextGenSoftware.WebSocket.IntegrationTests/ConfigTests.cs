@@ -95,5 +95,40 @@ namespace NextGenSoftware.WebSocket.IntegrationTests
             Assert.Equal("hello", sent.RawBinaryDataDecoded);
             Assert.False(string.IsNullOrEmpty(sent.RawBinaryDataAsString));
         }
+
+        [Fact]
+        public async Task The_received_event_carries_the_text_forms_too()
+        {
+            using var server = new LocalWebSocketServer();
+            using var socket = Create();
+            DataReceivedEventArgs received = null;
+            socket.OnDataReceived += (_, e) => received = e;
+
+            await socket.ConnectAsync(new Uri(server.Url));
+            Assert.True(await socket.TrySendRawDataAsync("hello"u8.ToArray()));
+            await WaitFor(() => received != null);
+
+            Assert.Equal("hello", received.RawBinaryDataDecoded);
+            Assert.False(string.IsNullOrEmpty(received.RawBinaryDataAsString));
+        }
+
+        [Fact]
+        public void The_text_forms_are_made_when_read_and_a_set_value_wins()
+        {
+            var none = new DataSentEventArgs();
+            Assert.Null(none.RawBinaryDataDecoded);
+            Assert.Null(none.RawBinaryDataAsString);
+
+            var set = new DataSentEventArgs { RawBinaryData = "hello"u8.ToArray(), RawBinaryDataDecoded = "mine", RawBinaryDataAsString = "also mine" };
+            Assert.Equal("mine", set.RawBinaryDataDecoded);
+            Assert.Equal("also mine", set.RawBinaryDataAsString);
+
+            var big = new byte[1_000_000];
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var unread = new DataSentEventArgs { RawBinaryData = big };
+            long used = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Same(big, unread.RawBinaryData);
+            Assert.True(used < 10_000, $"{used} bytes were used for text nobody read");
+        }
     }
 }
