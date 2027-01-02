@@ -13,11 +13,11 @@ Part of the **OASIS Omniverse v2.0 Reboot**. Visit [oasisomniverse.one](https://
 ## Features
 
 - **Pluggable provider model** — register multiple simultaneous providers; all receive every log call
-- Built-in **DefaultLogger** with configurable colour output
-- **File logger** out of the box
+- Built-in **`DefaultLogProvider`** that logs to the console (in colour) and to a file
+- **Log files written in the background**, so logging never waits for the disk, with a size limit per file and a limit on how many are kept
 - **NLog integration** via the companion [`NextGenSoftware.Logging.NLog`](https://www.nuget.org/packages/NextGenSoftware.Logging.NLog) package
 - Write your own provider by implementing `ILogProvider`
-- Configurable **log levels** and async log dispatch
+- Configurable **log levels**, and `logger.IsEnabled(type)` to skip building messages nobody will see
 - Multi-target: **.NET 8, .NET 9, .NET 10**
 
 ---
@@ -36,11 +36,13 @@ dotnet add package NextGenSoftware.Logging
 using NextGenSoftware.Logging;
 
 var logger = new Logger();
-logger.RegisterProvider(new DefaultLogger());        // coloured console
-logger.RegisterProvider(new FileLogger("app.log"));  // file output
+var provider = new DefaultLogProvider(pathToLogFile: "Logs", logFileName: "app.log"); // console and file
+logger.AddLogProvider(provider);
 
-logger.Log("Application started.", LogType.Info);
+logger.Log("Something looks odd.", LogType.Warning);
 logger.Log("Something went wrong!", LogType.Error);
+
+provider.Flush(); // optional: waits until everything logged so far is in the file
 ```
 
 ---
@@ -48,14 +50,25 @@ logger.Log("Something went wrong!", LogType.Error);
 ## Custom Provider
 
 ```csharp
-public class MyProvider : ILogProvider
+using NextGenSoftware.Logging;
+using NextGenSoftware.Logging.Interfaces;
+
+public class MyProvider : LogProviderBase, ILogProvider
 {
-    public void Log(string message, LogType logType)
+    public void Log(string message, LogType type, bool logToFile = true, bool logToConsole = true, bool showWorkingAnimation = false, bool logOnNewLine = true, bool insertExtraNewLineAfterLogMessage = false, int? indentLogMessagesBy = 1, bool nextMessageOnSameLine = false)
     {
-        MyTelemetrySystem.Send(message, logType.ToString());
+        if (IsEnabled(type))
+            MyTelemetrySystem.Send(message, type.ToString());
+    }
+
+    public void Log(string message, LogType type, bool logToFile = true, bool logToConsole = true, ConsoleColor consoleColour = ConsoleColor.White, bool showWorkingAnimation = false, bool logOnNewLine = true, bool insertExtraNewLineAfterLogMessage = false, int? indentLogMessagesBy = 1, bool nextMessageOnSameLine = false)
+    {
+        if (IsEnabled(type))
+            MyTelemetrySystem.Send(message, type.ToString());
     }
 }
-logger.RegisterProvider(new MyProvider());
+
+logger.AddLogProvider(new MyProvider());
 ```
 
 ---
@@ -68,6 +81,13 @@ logger.RegisterProvider(new MyProvider());
 | `LogType.Info` | Normal operational messages |
 | `LogType.Warning` | Recoverable unexpected conditions |
 | `LogType.Error` | Failures requiring attention |
+
+Only warnings and errors are logged unless you ask for more:
+
+```csharp
+LogConfig.FileLoggingMode = LoggingMode.WarningsErrorsInfoAndDebug;
+LogConfig.ConsoleLoggingMode = LoggingMode.WarningsErrorsAndInfo;
+```
 
 ---
 

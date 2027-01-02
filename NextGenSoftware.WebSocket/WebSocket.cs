@@ -12,11 +12,8 @@ using NextGenSoftware.WebSocket.Interfaces;
 
 namespace NextGenSoftware.WebSocket
 {
-    public class WebSocket// : IWebSocket
+    public class WebSocket : IDisposable// : IWebSocket
     {
-        private Thread _backgroundThread;
-        private bool _connecting = false;
-        private bool _disconnecting = false;
         private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
         private CancellationToken _cancellationToken;
         private WebSocketConfig _config = null;
@@ -62,10 +59,6 @@ namespace NextGenSoftware.WebSocket
         {
             get
             {
-                //if (ClientWebSocket != null)
-                //    return ClientWebSocket.State;
-                //else
-                //    return WebSocketState.Closed;
 
                 if (UnityWebSocket != null)
                     return UnityWebSocket.ClientWebSocket.State == WebSocketState.Aborted ? WebSocketState.Closed : UnityWebSocket.ClientWebSocket.State; // a connection that was cut is closed, and can be opened again
@@ -120,11 +113,6 @@ namespace NextGenSoftware.WebSocket
                 Logger = new Logger();
         }
 
-        //public void RecycleWebSocket()
-        //{
-        //    ClientWebSocket = new ClientWebSocket();
-        //}
-
         private void Init()
         {
             try
@@ -132,8 +120,6 @@ namespace NextGenSoftware.WebSocket
                 if (Logger.LogProviders.Count == 0)
                     Logger.AddLogProvider(new DefaultLogProvider());
 
-               // ClientWebSocket = new ClientWebSocket(); // The original built-in HoloNET WebSocket
-               // ClientWebSocket.Options.KeepAliveInterval = TimeSpan.FromSeconds(Config.KeepAliveSeconds);
 
                 _cancellationToken = _cancellationTokenSource.Token; //TODO: do something with this!
             }
@@ -143,10 +129,8 @@ namespace NextGenSoftware.WebSocket
             }
         }
 
-
         private void UnityWebSocket_OnMessage(byte[] data)
         {
-            //OnDataReceived?.Invoke(this, new DataReceivedEventArgs("1", EndPoint, true, data, null, null));
             OnDataReceived?.Invoke(this, new DataReceivedEventArgs()
             {
                 EndPoint = EndPoint,
@@ -169,7 +153,6 @@ namespace NextGenSoftware.WebSocket
             OnConnected?.Invoke(this, new ConnectedEventArgs { EndPoint = EndPoint });
         }
 
-
         private Uri _connectedTo;
 
         public async Task ConnectAsync(Uri endpoint, Dictionary<string, string> headers = null)
@@ -181,6 +164,7 @@ namespace NextGenSoftware.WebSocket
                 UnityWebSocket.OnClose -= UnityWebSocket_OnClose;
                 UnityWebSocket.OnError -= UnityWebSocket_OnError;
                 UnityWebSocket.OnMessage -= UnityWebSocket_OnMessage;
+                UnityWebSocket.Dispose();
                 UnityWebSocket = null;
             }
 
@@ -201,8 +185,16 @@ namespace NextGenSoftware.WebSocket
                 UnityWebSocket.OnMessage += UnityWebSocket_OnMessage;
             }
 
+            UnityWebSocket.ConnectTimeout = TimeSpan.FromSeconds(Math.Max(0, Config.ConnectTimeoutSeconds));
+            UnityWebSocket.KeepAliveInterval = TimeSpan.FromSeconds(Math.Max(0, Config.KeepAliveSeconds));
+            UnityWebSocket.ReceiveBufferSize = Config.ReceiveChunkSize;
+
             await UnityWebSocket.Connect();
-            // await UnityWebSocket.Receive();
+        }
+
+        public void Dispose()
+        {
+            UnityWebSocket?.Dispose();
         }
 
         public async Task DisconnectAsync()
@@ -212,133 +204,6 @@ namespace NextGenSoftware.WebSocket
                 await UnityWebSocket.Close();
             }
         }
-
-        /// <summary>
-        /// Connects to the specefied Endpoint.
-        /// </summary>
-        /// <param name="endpoint"></param>
-        ///// <returns></returns>
-        //public async Task ConnectAsync(string endpoint)
-        //{
-        //    await ConnectAsync(new Uri(endpoint));
-        //}
-
-
-        ///// <summary>
-        ///// Connects to the specefied Endpoint.
-        ///// </summary>
-        ///// <param name="endpoint"></param>
-        ///// <returns></returns>
-        //public async Task ConnectAsync(Uri endpoint)
-        //{
-        //    try
-        //    {
-        //        if (Logger.LogProviders.Count == 0)
-        //            throw new WebSocketException("ERROR: No LogProvider Has Been Specified! Please set a LogProvider with the Logger.AddLogProvider method.");
-
-        //        this.EndPoint = endpoint;
-
-        //        //if (ClientWebSocket == null)
-        //        //{
-        //            ClientWebSocket = new ClientWebSocket(); // The original built-in HoloNET WebSocket
-        //            ClientWebSocket.Options.KeepAliveInterval = TimeSpan.FromSeconds(Config.KeepAliveSeconds);
-        //        //}
-
-        //        if (ClientWebSocket.State != WebSocketState.Connecting && ClientWebSocket.State != WebSocketState.Open && ClientWebSocket.State != WebSocketState.Aborted)
-        //        {
-        //            Logger.Log(string.Concat("Connecting to ", EndPoint, "..."), LogType.Info, true);
-
-        //            _connecting = true;
-        //            await ClientWebSocket.ConnectAsync(EndPoint, CancellationToken.None);
-        //            //NetworkServiceProvider.Connect(new Uri(EndPoint));
-        //            //TODO: need to be able to await this.
-
-        //            //if (NetworkServiceProvider.NetSocketState == NetSocketState.Open)
-        //            if (ClientWebSocket.State == WebSocketState.Open)
-        //            {
-        //                Logger.Log(string.Concat("Connected to ", EndPoint.AbsoluteUri), LogType.Info);
-        //                OnConnected?.Invoke(this, new ConnectedEventArgs { EndPoint = EndPoint });
-        //                _connecting = false;
-
-        //                //_backgroundThread = new Thread(new ThreadStart(StartListenAsync));
-        //                //_backgroundThread.Start();
-
-        //                //await StartListenAsync();
-        //                StartListenAsync();
-        //            }
-        //        }
-        //    }
-        //    catch (Exception e)
-        //    {
-        //        HandleError(string.Concat("Error occurred in WebSocket.Connect method connecting to ", EndPoint), e);
-        //    }
-        //}
-
-        //public async Task DisconnectAsync()
-        //{
-        //    try
-        //    {
-        //        if (Logger.LogProviders.Count == 0)
-        //            throw new WebSocketException("ERROR: No LogProvider Has Been Specified! Please set a LogProvider with the Logger.AddLogProvider method.");
-
-        //        //if (UnityWebSocket.ClientWebSocket != null && UnityWebSocket.ClientWebSocket.State != WebSocketState.Connecting && UnityWebSocket.ClientWebSocket.State != WebSocketState.Closed && UnityWebSocket.ClientWebSocket.State != WebSocketState.Aborted && UnityWebSocket.ClientWebSocket.State != WebSocketState.CloseSent && UnityWebSocket.ClientWebSocket.State != WebSocketState.CloseReceived)
-        //        //{
-        //        //    Logger.Log(string.Concat("Disconnecting from ", EndPoint, "..."), LogType.Info, true);
-        //        //    await UnityWebSocket.ClientWebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client manually disconnected.", CancellationToken.None);
-
-        //        //    if (UnityWebSocket.ClientWebSocket.State == WebSocketState.Closed)
-        //        //    {
-        //        //        Logger.Log(string.Concat("Disconnected from ", EndPoint), LogType.Info);
-        //        //        OnDisconnected?.Invoke(this, new DisconnectedEventArgs { EndPoint = EndPoint, Reason = "Disconnected Method Called." });
-        //        //    }
-        //        //}
-
-        //        if (ClientWebSocket != null && ClientWebSocket.State != WebSocketState.Connecting && ClientWebSocket.State != WebSocketState.Closed && ClientWebSocket.State != WebSocketState.Aborted && ClientWebSocket.State != WebSocketState.CloseSent && ClientWebSocket.State != WebSocketState.CloseReceived)
-        //        {
-        //            Logger.Log(string.Concat("Disconnecting from ", EndPoint, "..."), LogType.Info, false);
-        //            _disconnecting = true;
-
-        //            try
-        //            {
-        //                await ClientWebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client manually disconnected.", CancellationToken.None);
-        //            }
-        //            catch (Exception ex)
-        //            {
-
-        //            }
-
-        //            //Wait till the thread has terminated.
-        //            //_backgroundThread?.Join();
-
-        //            if (ClientWebSocket.State == WebSocketState.Closed)
-        //            {
-        //                _disconnecting = false;
-        //                Logger.Log(string.Concat("Disconnected from ", EndPoint), LogType.Info);
-
-        //                if (!_connecting && ClientWebSocket != null)
-        //                {
-        //                    ClientWebSocket.Dispose();
-        //                    ClientWebSocket = null;
-        //                }
-
-        //                OnDisconnected?.Invoke(this, new DisconnectedEventArgs { EndPoint = EndPoint, Reason = "Disconnected Method Called." });
-        //            }
-        //        }
-        //    }
-        //    catch (Exception e)
-        //    {
-        //        HandleError(string.Concat("Error occurred in WebSocket.Disconnect disconnecting from ", EndPoint), e);
-        //    }
-        //    finally
-        //    {
-        //        if (!_connecting && ClientWebSocket != null)
-        //        {
-        //            ClientWebSocket.Dispose();
-        //            ClientWebSocket = null;
-        //        }
-        //    }
-        //}
-
 
         public async Task SendRawDataAsync(byte[] data)
         {
@@ -353,43 +218,18 @@ namespace NextGenSoftware.WebSocket
         {
             try
             {
-                string bytesDecoded = DataHelper.DecodeBinaryDataAsUTF8(data);
-                string bytesAsString = DataHelper.ConvertBinaryDataToString(data);
-
-                //Logger.Log($"Sending Raw Data...", LogType.Info);
-                //Logger.Log($"Bytes: {bytesDecoded} ({bytesAsString})", LogType.Debug);
-                try { Logger.Log($"Sending Raw Data...", LogType.Info); Logger.Log($"Bytes: {bytesDecoded} ({bytesAsString})", LogType.Debug); } catch { } // logging must not stop the send
+                try
+                {
+                    // logging must not stop the send
+                    Logger.Log("Sending Raw Data...", LogType.Info);
+                    if (Logger.IsEnabled(LogType.Debug)) Logger.Log($"{data.Length} bytes", LogType.Debug);
+                }
+                catch { }
 
                 await UnityWebSocket.Send(data);
 
-                /*
-                // Original HoloNET code (still works):
-                if (ClientWebSocket.State != WebSocketState.Open)
-                {
-                    string msg = "Connection is not open!";
-                    HandleError(msg, new InvalidOperationException(msg));
-                }
-
-                int sendChunkSize = Config.SendChunkSize;
-                var messagesCount = (int)Math.Ceiling((double)data.Length / sendChunkSize);
-
-                for (var i = 0; i < messagesCount; i++)
-                {
-                    var offset = (sendChunkSize * i);
-                    var count = sendChunkSize;
-                    var lastMessage = ((i + 1) == messagesCount);
-
-                    if ((count * (i + 1)) > data.Length)
-                        count = data.Length - offset;
-
-                    Logger.Log(string.Concat("Sending Data Packet ", (i + 1), " of ", messagesCount, "..."), LogType.Debug, true);
-                    //await ClientWebSocket.SendAsync(new ArraySegment<byte>(data, offset, count), WebSocketMessageType.Text, lastMessage, _cancellationToken);
-                    await ClientWebSocket.SendAsync(new ArraySegment<byte>(data, offset, count), WebSocketMessageType.Binary, lastMessage, _cancellationToken);
-                }
-                */
-
-                //OnDataSent?.Invoke(this, new DataSentEventArgs { IsCallSuccessful = true, EndPoint = EndPoint,  RawBinaryData = data, RawBinaryDataAsString = bytesAsString, RawBinaryDataDecoded = bytesDecoded });
-                try { OnDataSent?.Invoke(this, new DataSentEventArgs { EndPoint = EndPoint, RawBinaryData = data, RawBinaryDataAsString = bytesAsString, RawBinaryDataDecoded = bytesDecoded }); } catch { }
+                // The event makes its text forms only when they are read: each is a full copy of the message.
+                try { OnDataSent?.Invoke(this, new DataSentEventArgs { EndPoint = EndPoint, RawBinaryData = data }); } catch { }
                 try { Logger.Log("Sending Raw Data... Done!", LogType.Info); } catch { }
                 return true;
             }
@@ -399,116 +239,6 @@ namespace NextGenSoftware.WebSocket
                 return false;
             }
         }
-
-        /*
-        private async Task StartListenAsync()
-        //private void StartListenAsync()
-        {
-           // Task.Run(async () =>
-           // {
-                var buffer = new byte[Config.ReceiveChunkSize];
-                Logger.Log(string.Concat("Listening on ", EndPoint, "..."), LogType.Info, true);
-
-                try
-                {
-                    while (ClientWebSocket != null && ClientWebSocket.State == WebSocketState.Open)
-                    {
-                        var stringResult = new StringBuilder();
-                        List<byte> dataResponse = new List<byte>();
-
-                        WebSocketReceiveResult result;
-                        do
-                        {
-                            if (ClientWebSocket.State != WebSocketState.Open)
-                                break;
-
-                            if (Config.NeverTimeOut)
-                                result = await ClientWebSocket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
-                            else
-                            {
-                                using (var cts = new CancellationTokenSource((Config.TimeOutSeconds) * 1000))
-                                    result = await ClientWebSocket.ReceiveAsync(new ArraySegment<byte>(buffer), cts.Token);
-                            }
-
-                            if (result.MessageType == WebSocketMessageType.Close)
-                            {
-                                if (!_disconnecting && ClientWebSocket != null)
-                                {
-                                    string msg = "Closing because received close message."; //TODO: Move all strings to constants at top or resources.strings
-                                    await ClientWebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, msg, CancellationToken.None);
-                                    OnDisconnected?.Invoke(this, new DisconnectedEventArgs { EndPoint = EndPoint, Reason = msg });
-                                    Logger.Log(msg, LogType.Info);
-
-                                    //AttemptReconnect(); //TODO: Not sure re-connect here?
-                                }
-                            }
-                            else
-                            {
-                                stringResult.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
-                                Logger.Log(string.Concat("Received Data: ", stringResult), LogType.Debug);
-                                OnDataReceived?.Invoke(this, new DataReceivedEventArgs()
-                                {
-                                    EndPoint = EndPoint,
-                                    //IsCallSuccessful = true,
-                                    RawBinaryData = buffer,
-                                    RawBinaryDataAsString = DataHelper.ConvertBinaryDataToString(buffer),
-                                    RawBinaryDataDecoded = DataHelper.DecodeBinaryDataAsUTF8(buffer),
-                                    RawJSONData = stringResult.ToString(),
-                                    WebSocketResult = result
-                                });
-                            }
-                        } while (!result.EndOfMessage);
-                    }
-                }
-
-
-                catch (TaskCanceledException ex)
-                {
-                    if (!_connecting && !_disconnecting)
-                    {
-                        string msg = string.Concat("Error occurred in WebSocket.StartListen method. Connection timed out after ", (Config.TimeOutSeconds), " seconds.");
-                        OnDisconnected?.Invoke(this, new DisconnectedEventArgs { EndPoint = EndPoint, Reason = msg });
-                        HandleError(msg, ex);
-                        await AttemptReconnectAsync();
-                    }
-                }
-
-                catch (Exception ex)
-                {
-                    if (!_connecting && !_disconnecting)
-                    {
-                        OnDisconnected?.Invoke(this, new DisconnectedEventArgs { EndPoint = EndPoint, Reason = string.Concat("Error occurred: ", ex) });
-                        HandleError("Error occurred in WebSocket.StartListen method. Disconnected because an error occurred.", ex);
-                        await AttemptReconnectAsync();
-                    }
-                }
-
-                finally
-                {
-                    //ClientWebSocket.Dispose();
-                }
-           // }).Wait();
-        }
-
-        private async Task AttemptReconnectAsync()
-        {
-            try
-            {
-                for (int i = 0; i < (Config.ReconnectionAttempts); i++)
-                {
-                    if (ClientWebSocket != null && ClientWebSocket.State == WebSocketState.Open)
-                        break;
-
-                    Logger.Log(string.Concat("Attempting to reconnect... Attempt ", +i), LogType.Info, true);
-                    await ConnectAsync(EndPoint);
-                    await Task.Delay(Config.ReconnectionIntervalSeconds);
-                }
-            }
-            catch (Exception ex)
-            {
-                HandleError("Error occurred in WebSocket.AttemptReconnect method.", ex);
-            }
-        }*/
 
         private void HandleError(string message, Exception exception)
         {

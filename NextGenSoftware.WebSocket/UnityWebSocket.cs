@@ -364,7 +364,7 @@ namespace NextGenSoftware.WebSocket
 
 #else
 
-    public class UnityWebSocket : IWebSocket
+    public class UnityWebSocket : IWebSocket, IDisposable
     {
         public event WebSocketOpenEventHandler OnOpen;
         public event WebSocketMessageEventHandler OnMessage;
@@ -379,11 +379,17 @@ namespace NextGenSoftware.WebSocket
         private CancellationTokenSource m_TokenSource;
         private CancellationToken m_CancellationToken;
 
-        private readonly object Lock = new object();
+        // ClientWebSocket allows one send at a time.
+        private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
 
-        private bool isSending = false;
-        private List<ArraySegment<byte>> sendBytesQueue = new List<ArraySegment<byte>>();
-        private List<ArraySegment<byte>> sendTextQueue = new List<ArraySegment<byte>>();
+        /// <summary>How long Connect waits for the other side before it gives up. Zero waits for as long as the system does.</summary>
+        public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+        /// <summary>How often an idle connection is kept alive. Zero turns this off.</summary>
+        public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+        /// <summary>The number of bytes read from the connection at a time. Messages can be any size.</summary>
+        public int ReceiveBufferSize { get; set; } = 8192;
 
         public ClientWebSocket ClientWebSocket
         {
@@ -465,7 +471,9 @@ namespace NextGenSoftware.WebSocket
                 m_TokenSource = new CancellationTokenSource();
                 m_CancellationToken = m_TokenSource.Token;
 
+                m_Socket.Dispose();
                 m_Socket = new ClientWebSocket();
+                m_Socket.Options.KeepAliveInterval = KeepAliveInterval;
 
                 foreach (var header in headers)
                 {
@@ -477,7 +485,22 @@ namespace NextGenSoftware.WebSocket
                     m_Socket.Options.AddSubProtocol(subprotocol);
                 }
 
-                await m_Socket.ConnectAsync(uri, m_CancellationToken);
+                // Only the connect is timed: m_CancellationToken lives as long as the connection.
+                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(m_CancellationToken))
+                {
+                    if (ConnectTimeout > TimeSpan.Zero)
+                        timeout.CancelAfter(ConnectTimeout);
+
+                    try
+                    {
+                        await m_Socket.ConnectAsync(uri, timeout.Token);
+                    }
+                    catch (Exception ex) when (timeout.IsCancellationRequested && !m_CancellationToken.IsCancellationRequested)
+                    {
+                        throw new TimeoutException($"No connection to {uri.GetLeftPart(UriPartial.Authority)} after {ConnectTimeout.TotalSeconds:0.#} seconds.", ex);
+                    }
+                }
+
                 OnOpen?.Invoke();
 
                 //await Receive();
@@ -530,122 +553,45 @@ namespace NextGenSoftware.WebSocket
 
         public Task Send(byte[] bytes)
         {
-            // return m_Socket.SendAsync(buffer, WebSocketMessageType.Binary, true, CancellationToken.None);
-            return SendMessage(sendBytesQueue, WebSocketMessageType.Binary, new ArraySegment<byte>(bytes));
+            return SendMessage(WebSocketMessageType.Binary, new ArraySegment<byte>(bytes));
         }
 
         public Task SendText(string message)
         {
-            var encoded = Encoding.UTF8.GetBytes(message);
-
-            // m_Socket.SendAsync(buffer, WebSocketMessageType.Text, true, CancellationToken.None);
-            return SendMessage(sendTextQueue, WebSocketMessageType.Text, new ArraySegment<byte>(encoded, 0, encoded.Length));
+            return SendMessage(WebSocketMessageType.Text, new ArraySegment<byte>(Encoding.UTF8.GetBytes(message)));
         }
 
-        private async Task SendMessage(List<ArraySegment<byte>> queue, WebSocketMessageType messageType, ArraySegment<byte> buffer)
+        /// <summary>
+        /// Completes once the bytes have been sent, and throws if they could not be. A failed send does not affect later ones.
+        /// </summary>
+        private async Task SendMessage(WebSocketMessageType messageType, ArraySegment<byte> buffer)
         {
-            // Return control to the calling method immediately.
-            // await Task.Yield ();
-
-            // Make sure we have data.
             if (buffer.Count == 0)
-            {
                 return;
-            }
 
-            // The state of the connection is contained in the context Items dictionary.
-            bool sending;
+            await _sendLock.WaitAsync(m_CancellationToken).ConfigureAwait(false);
 
-            lock (Lock)
+            try
             {
-                sending = isSending;
-
-                // If not, we are now.
-                if (!isSending)
-                {
-                    isSending = true;
-                }
+                await m_Socket.SendAsync(buffer, messageType, true, m_CancellationToken).ConfigureAwait(false);
             }
-
-            if (!sending)
+            finally
             {
-                // Lock with a timeout, just in case.
-                if (!Monitor.TryEnter(m_Socket, 1000))
-                {
-                    // If we couldn't obtain exclusive access to the socket in one second, something is wrong.
-                    await m_Socket.CloseAsync(WebSocketCloseStatus.InternalServerError, string.Empty, m_CancellationToken);
-                    return;
-                }
-
-                try
-                {
-                    // Send the message synchronously.
-                    var t = m_Socket.SendAsync(buffer, messageType, true, m_CancellationToken);
-                    t.Wait(m_CancellationToken);
-                }
-                finally
-                {
-                    Monitor.Exit(m_Socket);
-                }
-
-                // Note that we've finished sending.
-                lock (Lock)
-                {
-                    isSending = false;
-                }
-
-                // Handle any queued messages.
-                await HandleQueue(queue, messageType);
-            }
-            else
-            {
-                // Add the message to the queue.
-                lock (Lock)
-                {
-                    queue.Add(buffer);
-                }
+                _sendLock.Release();
             }
         }
 
-        private async Task HandleQueue(List<ArraySegment<byte>> queue, WebSocketMessageType messageType)
-        {
-            var buffer = new ArraySegment<byte>();
-            lock (Lock)
-            {
-                // Check for an item in the queue.
-                if (queue.Count > 0)
-                {
-                    // Pull it off the top.
-                    buffer = queue[0];
-                    queue.RemoveAt(0);
-                }
-            }
-
-            // Send that message.
-            if (buffer.Count > 0)
-            {
-                await SendMessage(queue, messageType, buffer);
-            }
-        }
-
-        private Mutex m_MessageListMutex = new Mutex();
-        private List<byte[]> m_MessageList = new List<byte[]>();
-
-        // simple dispatcher for queued messages.
+        /// <summary>Has no effect: each message is handed to OnMessage as it arrives, so none are waiting.</summary>
+        [Obsolete("Has no effect. Each message is handed to OnMessage as it arrives.")]
         public void DispatchMessageQueue()
         {
-            // lock mutex, copy queue content and clear the queue.
-            m_MessageListMutex.WaitOne();
-            List<byte[]> messageListCopy = new List<byte[]>();
-            messageListCopy.AddRange(m_MessageList);
-            m_MessageList.Clear();
-            // release mutex to allow the websocket to add new messages
-            m_MessageListMutex.ReleaseMutex();
+        }
 
-            foreach (byte[] bytes in messageListCopy)
-            {
-                OnMessage?.Invoke(bytes);
-            }
+        /// <summary>Ends the receive loop and drops the connection.</summary>
+        public void Dispose()
+        {
+            m_TokenSource?.Cancel();
+            m_Socket.Dispose();
         }
 
         public async Task Receive()
@@ -653,7 +599,7 @@ namespace NextGenSoftware.WebSocket
             WebSocketCloseCode closeCode = WebSocketCloseCode.Abnormal;
             // await new WaitForBackgroundThread();
 
-            ArraySegment<byte> buffer = new ArraySegment<byte>(new byte[8192]);
+            ArraySegment<byte> buffer = new ArraySegment<byte>(new byte[Math.Max(1, ReceiveBufferSize)]);
             try
             {
                 while (m_Socket.State == System.Net.WebSockets.WebSocketState.Open)
@@ -671,27 +617,9 @@ namespace NextGenSoftware.WebSocket
 
                         ms.Seek(0, SeekOrigin.Begin);
 
-                        if (result.MessageType == WebSocketMessageType.Text)
+                        if (result.MessageType != WebSocketMessageType.Close)
                         {
-                            m_MessageListMutex.WaitOne();
-                            m_MessageList.Add(ms.ToArray());
-                            m_MessageListMutex.ReleaseMutex();
-
-                            //using (var reader = new StreamReader(ms, Encoding.UTF8))
-                            //{
-                            //	string message = reader.ReadToEnd();
-                            //	OnMessage?.Invoke(this, new MessageEventArgs(message));
-                            //}
-                        }
-                        else if (result.MessageType == WebSocketMessageType.Binary)
-                        {
-                            m_MessageListMutex.WaitOne();
-                            m_MessageList.Add(ms.ToArray());
-                            m_MessageListMutex.ReleaseMutex();
-
-                            //OnMessage?.Invoke(this, new MessageEventArgs(message));
                             OnMessage?.Invoke(ms.ToArray());
-
                         }
                         else if (result.MessageType == WebSocketMessageType.Close)
                         {
@@ -719,9 +647,12 @@ namespace NextGenSoftware.WebSocket
             {
                 try
                 {
-                    await m_Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, m_CancellationToken);
+                    // The other side may never answer the close, so the wait for it ends. Cancelling also drops the connection.
+                    using var answer = CancellationTokenSource.CreateLinkedTokenSource(m_CancellationToken);
+                    answer.CancelAfter(TimeSpan.FromSeconds(10));
+                    await m_Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, answer.Token);
                 }
-                catch (Exception e) when (e is WebSocketException || e is OperationCanceledException)
+                catch (Exception e) when (e is System.Net.WebSockets.WebSocketException || e is OperationCanceledException)
                 {
                     // The other side cut the connection instead of answering the close, so it is closed. Receive raises OnClose.
                 }

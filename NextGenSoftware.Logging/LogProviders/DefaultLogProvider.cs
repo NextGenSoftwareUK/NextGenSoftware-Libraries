@@ -1,6 +1,4 @@
 using System;
-using System.IO;
-using System.Threading;
 using NextGenSoftware.CLI.Engine;
 using NextGenSoftware.ErrorHandling;
 
@@ -76,12 +74,18 @@ namespace NextGenSoftware.Logging
         {
             try
             {
-                string logMessage = $"{DateTime.Now} {type}: {message}";
+                bool toConsole = logToConsole && LogToConsole && ContinueConsoleLogging(type);
+                bool toFile = logToFile && LogToFile && ContinueFileLogging(type);
+
+                if (!toConsole && !toFile)
+                    return;
+
+                string logMessage = toFile ? $"{DateTime.Now} {type}: {message}" : null;
 
                 if (!indentLogMessagesBy.HasValue)
                     indentLogMessagesBy = IndentLogMessagesBy;
 
-                if (ContinueConsoleLogging(type) && LogToConsole)
+                if (toConsole)
                 {
                     //message = String.Concat("\n", message);
 
@@ -102,83 +106,14 @@ namespace NextGenSoftware.Logging
                     catch (Exception e) { }
                 }
 
-                if (ContinueFileLogging(type) && LogToFile)
+                if (toFile)
                 {
-                    for (int i = 1; i <= NumberOfRetriesToLogToFile; ++i)
-                    {
-                        try
-                        {
-                            if (!string.IsNullOrEmpty(LogDirectory) && !Directory.Exists(LogDirectory))
-                                Directory.CreateDirectory(LogDirectory);
+                    logMessage = string.Concat(new string(' ', Math.Max(0, indentLogMessagesBy.Value)), logMessage);
 
-                            for (int p = 0; p < indentLogMessagesBy; p++)
-                                logMessage = $" {logMessage}";
+                    if (InsertExtraNewLineAfterLogMessage || insertExtraNewLineAfterLogMessage)
+                        logMessage = String.Concat(logMessage, "\n");
 
-                            if (InsertExtraNewLineAfterLogMessage || insertExtraNewLineAfterLogMessage)
-                                logMessage = String.Concat(logMessage, "\n");
-
-                            // Was: list the whole log directory and stat every file on every single line (to find the newest file), then
-                            // open it shared. With a few hundred log files each line took long enough that HoloNET calls timed out (it
-                            // logs on the WebSocket receive thread), concurrent writers hit IOException and slept a second, and the folder
-                            // grew without limit. Now the current file is remembered, writes are serialised and old files are pruned.
-                            AppendToLogFile(logMessage);
-//                            string fullFileName = LogFileName;
-//                            FileInfo fileInfo = new FileInfo(fullFileName);
-
-//                            if (File.Exists(String.Concat(LogDirectory, "\\", LogFileName)))
-//                            {
-//                                //Need to find the latest file.
-//                                DirectoryInfo dirInfo = new DirectoryInfo(LogDirectory);
-
-//                                FileInfo[] files = dirInfo.GetFiles();
-//                                DateTime latestWriteTime = DateTime.MinValue;
-
-//                                foreach (FileInfo file in files)
-//                                {
-//                                    if (file.LastWriteTime > latestWriteTime)
-//                                    {
-//                                        fullFileName = file.Name;
-//                                        latestWriteTime = file.LastWriteTime;
-//                                    }
-//                                }
-
-//                                fileInfo = new FileInfo(String.Concat(LogDirectory, "\\", LogFileName));
-//                                string ext = fileInfo.Extension;
-//                                string[] parts = LogFileName.Split('.');
-//                                string fileName = parts[0];
-
-//                                fileInfo = new FileInfo(String.Concat(LogDirectory, "\\", fullFileName));
-
-//                                //If the logfile is over its max size then find the next free filename.
-//                                if (fileInfo != null && fileInfo.Length > MaxLogFileSize)
-//                                {
-//                                    int fileNumber = 2;
-//                                    bool foundFreeFile = false;
-
-//                                    while (!foundFreeFile)
-//                                    {
-//                                        fullFileName = $"{fileName}{fileNumber}{ext}";
-
-//                                        if (!File.Exists(String.Concat(LogDirectory, "\\", fullFileName)))
-//                                            foundFreeFile = true;
-//                                        else
-//                                            fileNumber++;
-//                                    }
-//                                }
-//                            }
-
-//                            using (var stream = File.Open(String.Concat(LogDirectory, "\\", fullFileName), FileMode.Append, FileAccess.Write, FileShare.Write))
-//                            {
-//                                using (var writer = new StreamWriter(stream))
-//                                    writer.WriteLine(logMessage);
-//                            }
-                            break;
-                        }
-                        catch (IOException) when (i <= NumberOfRetriesToLogToFile)
-                        {
-                            Thread.Sleep(RetryLoggingToFileEverySeconds * 1000);
-                        }
-                    }
+                    LogFileWriter.For(LogDirectory, LogFileName).Write(logMessage, this);
                 }
             }
             catch (Exception ex)
@@ -187,108 +122,38 @@ namespace NextGenSoftware.Logging
             }
         }
 
-
-        private static readonly object _logFileLock = new object();
-        private static readonly System.Collections.Generic.Dictionary<string, string> _currentLogFile = new System.Collections.Generic.Dictionary<string, string>();
-
         /// <summary>
         /// How many log files (LogFileName, then LogFileName2, 3...) to keep in LogDirectory; older ones are deleted when a new one
         /// is started. 0 keeps them all. Defaults to 50 (about 50MB with the default MaxLogFileSize).
         /// </summary>
         public int MaxLogFiles { get; set; } = 50;
 
-        private void AppendToLogFile(string logMessage)
+        /// <summary>False when a message of this type would go nowhere, so the caller can skip building its text.</summary>
+        public override bool IsEnabled(LogType type)
         {
-            string directory = string.IsNullOrEmpty(LogDirectory) ? "." : LogDirectory;
-            string key = Path.GetFullPath(Path.Combine(directory, LogFileName));
-
-            lock (_logFileLock)
-            {
-                if (!_currentLogFile.TryGetValue(key, out string current) || !File.Exists(current))
-                    current = FindLatestLogFile(directory);
-
-                if (File.Exists(current) && new FileInfo(current).Length > MaxLogFileSize)
-                {
-                    current = NextFreeLogFile(directory);
-                    PruneLogFiles(directory, current);
-                }
-
-                _currentLogFile[key] = current;
-                File.AppendAllText(current, logMessage + Environment.NewLine);
-            }
+            return (LogToConsole && ContinueConsoleLogging(type)) || (LogToFile && ContinueFileLogging(type));
         }
 
-        private (string name, string ext) LogFileParts()
+        /// <summary>
+        /// Waits until every message logged so far is in the log file, which is otherwise written in the background (and when the process
+        /// exits). Returns false if that takes longer than the timeout, which defaults to 10 seconds.
+        /// </summary>
+        public bool Flush(TimeSpan? timeout = null)
         {
-            string ext = Path.GetExtension(LogFileName);
-            return (Path.GetFileNameWithoutExtension(LogFileName), ext);
+            return LogFileWriter.For(LogDirectory, LogFileName).Flush(timeout ?? TimeSpan.FromSeconds(10));
         }
 
-        private System.Collections.Generic.List<FileInfo> LogFiles(string directory)
-        {
-            (string name, string ext) = LogFileParts();
-            var files = new System.Collections.Generic.List<FileInfo>();
-
-            if (Directory.Exists(directory))
-                foreach (FileInfo file in new DirectoryInfo(directory).GetFiles(name + "*" + ext))
-                {
-                    string suffix = Path.GetFileNameWithoutExtension(file.Name).Substring(name.Length);
-                    if (suffix.Length == 0 || int.TryParse(suffix, out _))
-                        files.Add(file);
-                }
-
-            return files;
-        }
-
-        private string FindLatestLogFile(string directory)
-        {
-            FileInfo latest = null;
-
-            foreach (FileInfo file in LogFiles(directory))
-                if (latest == null || file.LastWriteTime > latest.LastWriteTime)
-                    latest = file;
-
-            return latest != null ? latest.FullName : Path.Combine(directory, LogFileName);
-        }
-
-        private string NextFreeLogFile(string directory)
-        {
-            (string name, string ext) = LogFileParts();
-            int highest = 1;
-
-            foreach (FileInfo file in LogFiles(directory))
-            {
-                string suffix = Path.GetFileNameWithoutExtension(file.Name).Substring(name.Length);
-                if (int.TryParse(suffix, out int n) && n > highest)
-                    highest = n;
-            }
-
-            return Path.Combine(directory, $"{name}{highest + 1}{ext}");
-        }
-
-        private void PruneLogFiles(string directory, string keep)
-        {
-            if (MaxLogFiles <= 0)
-                return;
-
-            var files = LogFiles(directory);
-            files.Sort((a, b) => a.LastWriteTime.CompareTo(b.LastWriteTime));
-
-            // The new file doesn't exist yet, so keep MaxLogFiles - 1 of the existing ones.
-            for (int i = 0; i < files.Count - (MaxLogFiles - 1); i++)
-            {
-                if (string.Equals(files[i].FullName, Path.GetFullPath(keep), StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                try { files[i].Delete(); }
-                catch (IOException) { } // in use by another process: try again next time
-                catch (UnauthorizedAccessException) { }
-            }
-        }
-
+        /// <summary>Writes every message logged so far, then closes the log file. Logging again opens it again.</summary>
         public void Shutdown()
         {
-            //Not needed for DefaultLogger.
+            LogFileWriter.For(LogDirectory, LogFileName).Close(TimeSpan.FromSeconds(10));
+        }
+
+        /// <summary>Called on the background writer thread, where there is no caller to throw to.</summary>
+        internal void ReportFileError(string message, Exception exception)
+        {
+            try { OnError?.Invoke(this, new LoggingErrorEventArgs { Reason = $"{message} Error Details: {exception}", ErrorDetails = exception }); }
+            catch { } // a faulty handler must not stop the writer
         }
 
         private void HandleError(string message, Exception exception)
@@ -296,7 +161,7 @@ namespace NextGenSoftware.Logging
             message = string.Concat(message, exception != null ? $". Error Details: {exception}" : "");
             //Logging.Logging.Log(message, LogType.Error);
 
-            OnError.Invoke(this, new LoggingErrorEventArgs { Reason = message, ErrorDetails = exception });
+            OnError?.Invoke(this, new LoggingErrorEventArgs { Reason = message, ErrorDetails = exception });
 
             switch (LogConfig.ErrorHandlingBehaviour)
             {

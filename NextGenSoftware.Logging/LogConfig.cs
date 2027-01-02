@@ -5,8 +5,8 @@ namespace NextGenSoftware.Logging
 {
     public static class LogConfig
     {
-        public static LoggingMode FileLoggingMode = LoggingMode.WarningsErrorsInfoAndDebug;
-        public static LoggingMode ConsoleLoggingMode = LoggingMode.WarningsErrorsInfoAndDebug;
+        public static LoggingMode FileLoggingMode = LoggingMode.WarningsAndErrors;
+        public static LoggingMode ConsoleLoggingMode = LoggingMode.WarningsAndErrors;
 
         public static ErrorHandlingBehaviour ErrorHandlingBehaviour
         {
